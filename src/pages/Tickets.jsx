@@ -1,0 +1,296 @@
+import React, { useState, useEffect } from 'react';
+import { Plus, Search, Filter, Eye, Edit, Trash2, MoreVertical } from 'lucide-react';
+import Button from '../components/ui/Button';
+import Input from '../components/ui/Input';
+import Card from '../components/ui/Card';
+import Modal from '../components/ui/Modal';
+import { ticketService } from '../services/ticketService';
+import TicketForm from '../components/tickets/TicketForm';
+import TicketDetail from '../components/tickets/TicketDetail';
+
+const Tickets = () => {
+    const [tickets, setTickets] = useState([]);
+    const [filteredTickets, setFilteredTickets] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [searchTerm, setSearchTerm] = useState('');
+    const [filterStatus, setFilterStatus] = useState('Todos');
+    const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+    const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
+    const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+    const [selectedTicket, setSelectedTicket] = useState(null);
+
+    useEffect(() => {
+        loadTickets();
+    }, []);
+
+    useEffect(() => {
+        filterTickets();
+    }, [tickets, searchTerm, filterStatus]);
+
+    const loadTickets = async () => {
+        try {
+            const response = await ticketService.getAllTickets();
+            setTickets(response.data);
+        } catch (error) {
+            console.error('Error cargando tickets:', error);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const filterTickets = () => {
+        let filtered = tickets;
+
+        if (searchTerm) {
+            filtered = filtered.filter(
+                (ticket) =>
+                    ticket.titulo.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                    ticket.descripcion.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                    ticket.solicitante.toLowerCase().includes(searchTerm.toLowerCase())
+            );
+        }
+
+        if (filterStatus !== 'Todos') {
+            filtered = filtered.filter((ticket) => ticket.estado === filterStatus);
+        }
+
+        setFilteredTickets(filtered);
+    };
+
+    const handleCreateTicket = async (ticketData) => {
+        try {
+            await ticketService.createTicket(ticketData);
+            await loadTickets();
+            setIsCreateModalOpen(false);
+        } catch (error) {
+            console.error('Error creando ticket:', error);
+        }
+    };
+
+    const handleUpdateTicket = async (ticketData) => {
+        try {
+            await ticketService.updateTicket(selectedTicket.id, ticketData);
+            await loadTickets();
+            setIsEditModalOpen(false);
+            setSelectedTicket(null);
+        } catch (error) {
+            console.error('Error actualizando ticket:', error);
+        }
+    };
+
+    const handleDeleteTicket = async (id) => {
+        if (window.confirm('¿Estás seguro de eliminar este ticket?')) {
+            try {
+                await ticketService.deleteTicket(id);
+                await loadTickets();
+            } catch (error) {
+                console.error('Error eliminando ticket:', error);
+            }
+        }
+    };
+
+    const handleViewTicket = (ticket) => {
+        setSelectedTicket(ticket);
+        setIsDetailModalOpen(true);
+    };
+
+    const handleEditTicket = (ticket) => {
+        setSelectedTicket(ticket);
+        setIsEditModalOpen(true);
+    };
+
+    const getStatusColor = (status) => {
+        const colors = {
+            Abierto: 'bg-blue-100 text-blue-700',
+            'En Proceso': 'bg-yellow-100 text-yellow-700',
+            Cerrado: 'bg-green-100 text-green-700',
+        };
+        return colors[status] || 'bg-gray-100 text-gray-700';
+    };
+
+    const getPriorityColor = (priority) => {
+        const colors = {
+            Alta: 'bg-red-100 text-red-700',
+            Media: 'bg-yellow-100 text-yellow-700',
+            Baja: 'bg-green-100 text-green-700',
+        };
+        return colors[priority] || 'bg-gray-100 text-gray-700';
+    };
+
+    if (loading) {
+        return (
+            <div className="flex items-center justify-center h-64">
+                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600"></div>
+            </div>
+        );
+    }
+
+    return (
+        <div className="space-y-6">
+            {/* Header */}
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <div>
+                    <h1 className="text-3xl font-bold text-gray-900">Tickets</h1>
+                    <p className="text-gray-500 mt-1">Gestiona todos los tickets del sistema</p>
+                </div>
+                <Button
+                    variant="primary"
+                    onClick={() => setIsCreateModalOpen(true)}
+                    className="flex items-center space-x-2"
+                >
+                    <Plus size={20} />
+                    <span>Nuevo Ticket</span>
+                </Button>
+            </div>
+
+            {/* Filters */}
+            <Card>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <Input
+                        placeholder="Buscar tickets..."
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
+                        icon={Search}
+                    />
+                    <div className="flex items-center space-x-2">
+                        <Filter size={20} className="text-gray-400" />
+                        <select
+                            value={filterStatus}
+                            onChange={(e) => setFilterStatus(e.target.value)}
+                            className="flex-1 rounded-lg border border-gray-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-primary-500"
+                        >
+                            <option value="Todos">Todos los estados</option>
+                            <option value="Abierto">Abierto</option>
+                            <option value="En Proceso">En Proceso</option>
+                            <option value="Cerrado">Cerrado</option>
+                        </select>
+                    </div>
+                </div>
+            </Card>
+
+            {/* Tickets Table */}
+            <Card>
+                <div className="overflow-x-auto">
+                    <table className="w-full">
+                        <thead>
+                            <tr className="border-b border-gray-200">
+                                <th className="text-left py-3 px-4 font-semibold text-gray-700">ID</th>
+                                <th className="text-left py-3 px-4 font-semibold text-gray-700">Título</th>
+                                <th className="text-left py-3 px-4 font-semibold text-gray-700">Solicitante</th>
+                                <th className="text-left py-3 px-4 font-semibold text-gray-700">Estado</th>
+                                <th className="text-left py-3 px-4 font-semibold text-gray-700">Prioridad</th>
+                                <th className="text-left py-3 px-4 font-semibold text-gray-700">Asignado a</th>
+                                <th className="text-left py-3 px-4 font-semibold text-gray-700">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {filteredTickets.map((ticket) => (
+                                <tr
+                                    key={ticket.id}
+                                    className="border-b border-gray-100 hover:bg-gray-50 transition-colors"
+                                >
+                                    <td className="py-3 px-4 text-gray-900 font-medium">#{ticket.id}</td>
+                                    <td className="py-3 px-4">
+                                        <p className="font-medium text-gray-900">{ticket.titulo}</p>
+                                        <p className="text-sm text-gray-500 truncate max-w-xs">
+                                            {ticket.descripcion}
+                                        </p>
+                                    </td>
+                                    <td className="py-3 px-4 text-gray-700">{ticket.solicitante}</td>
+                                    <td className="py-3 px-4">
+                                        <span
+                                            className={`px-3 py-1 rounded-full text-xs font-medium ${getStatusColor(
+                                                ticket.estado
+                                            )}`}
+                                        >
+                                            {ticket.estado}
+                                        </span>
+                                    </td>
+                                    <td className="py-3 px-4">
+                                        <span
+                                            className={`px-3 py-1 rounded-full text-xs font-medium ${getPriorityColor(
+                                                ticket.prioridad
+                                            )}`}
+                                        >
+                                            {ticket.prioridad}
+                                        </span>
+                                    </td>
+                                    <td className="py-3 px-4 text-gray-700">
+                                        {ticket.asignadoA || 'Sin asignar'}
+                                    </td>
+                                    <td className="py-3 px-4">
+                                        <div className="flex items-center space-x-2">
+                                            <button
+                                                onClick={() => handleViewTicket(ticket)}
+                                                className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                                                title="Ver detalles"
+                                            >
+                                                <Eye size={18} />
+                                            </button>
+                                            <button
+                                                onClick={() => handleEditTicket(ticket)}
+                                                className="p-2 text-green-600 hover:bg-green-50 rounded-lg transition-colors"
+                                                title="Editar"
+                                            >
+                                                <Edit size={18} />
+                                            </button>
+                                            <button
+                                                onClick={() => handleDeleteTicket(ticket.id)}
+                                                className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                                                title="Eliminar"
+                                            >
+                                                <Trash2 size={18} />
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+
+                    {filteredTickets.length === 0 && (
+                        <div className="text-center py-12">
+                            <p className="text-gray-500">No se encontraron tickets</p>
+                        </div>
+                    )}
+                </div>
+            </Card>
+
+            {/* Create Modal */}
+            <Modal
+                isOpen={isCreateModalOpen}
+                onClose={() => setIsCreateModalOpen(false)}
+                title="Crear Nuevo Ticket"
+                size="lg"
+            >
+                <TicketForm onSubmit={handleCreateTicket} onCancel={() => setIsCreateModalOpen(false)} />
+            </Modal>
+
+            {/* Edit Modal */}
+            <Modal
+                isOpen={isEditModalOpen}
+                onClose={() => setIsEditModalOpen(false)}
+                title="Editar Ticket"
+                size="lg"
+            >
+                <TicketForm
+                    ticket={selectedTicket}
+                    onSubmit={handleUpdateTicket}
+                    onCancel={() => setIsEditModalOpen(false)}
+                />
+            </Modal>
+
+            {/* Detail Modal */}
+            <Modal
+                isOpen={isDetailModalOpen}
+                onClose={() => setIsDetailModalOpen(false)}
+                title="Detalles del Ticket"
+                size="lg"
+            >
+                <TicketDetail ticket={selectedTicket} />
+            </Modal>
+        </div>
+    );
+};
+
+export default Tickets;
