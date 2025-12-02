@@ -1,7 +1,11 @@
-// Servicio de Tickets con datos simulados
+// Servicio de Tickets con datos simulados y persistencia en localStorage
 // En producción, esto haría llamadas reales a la API
 
-const mockTickets = [
+const STORAGE_KEY = 'helpdesk_tickets';
+const COUNTER_KEY = 'helpdesk_ticket_counter';
+
+// Datos iniciales por defecto
+const defaultTickets = [
     {
         id: 1,
         titulo: 'Error en sistema de facturación',
@@ -66,14 +70,62 @@ const mockTickets = [
     },
 ];
 
-let ticketIdCounter = 6;
+// Función para cargar tickets desde localStorage
+const loadTicketsFromStorage = () => {
+    try {
+        const stored = localStorage.getItem(STORAGE_KEY);
+        return stored ? JSON.parse(stored) : defaultTickets;
+    } catch (error) {
+        console.error('Error cargando tickets desde localStorage:', error);
+        return defaultTickets;
+    }
+};
+
+// Función para guardar tickets en localStorage
+const saveTicketsToStorage = (tickets) => {
+    try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(tickets));
+    } catch (error) {
+        console.error('Error guardando tickets en localStorage:', error);
+    }
+};
+
+// Función para obtener el contador de IDs
+const getTicketCounter = () => {
+    try {
+        const stored = localStorage.getItem(COUNTER_KEY);
+        return stored ? parseInt(stored) : 6;
+    } catch (error) {
+        return 6;
+    }
+};
+
+// Función para guardar el contador de IDs
+const saveTicketCounter = (counter) => {
+    try {
+        localStorage.setItem(COUNTER_KEY, counter.toString());
+    } catch (error) {
+        console.error('Error guardando contador:', error);
+    }
+};
+
+// Inicializar datos
+let mockTickets = loadTicketsFromStorage();
+let ticketIdCounter = getTicketCounter();
 
 export const ticketService = {
-    // Obtener todos los tickets
-    getAllTickets: async () => {
+    // Obtener tickets (activos o eliminados)
+    getAllTickets: async (onlyDeleted = false) => {
         return new Promise((resolve) => {
             setTimeout(() => {
-                resolve({ data: mockTickets });
+                let tickets = onlyDeleted
+                    ? mockTickets.filter(t => t.eliminado) // Solo eliminados
+                    : mockTickets.filter(t => !t.eliminado); // Solo activos
+
+                // Ordenar por fecha de creación descendente (más recientes primero)
+                tickets.sort((a, b) => new Date(b.fechaCreacion) - new Date(a.fechaCreacion));
+
+                resolve({ data: tickets });
             }, 500);
         });
     },
@@ -100,10 +152,13 @@ export const ticketService = {
                     id: ticketIdCounter++,
                     ...ticketData,
                     estado: 'Abierto',
+                    eliminado: false, // Nuevo campo para soft delete
                     fechaCreacion: new Date().toISOString(),
                     fechaActualizacion: new Date().toISOString(),
                 };
                 mockTickets.unshift(newTicket);
+                saveTicketsToStorage(mockTickets);
+                saveTicketCounter(ticketIdCounter);
                 resolve({ data: newTicket });
             }, 500);
         });
@@ -120,6 +175,7 @@ export const ticketService = {
                         ...ticketData,
                         fechaActualizacion: new Date().toISOString(),
                     };
+                    saveTicketsToStorage(mockTickets);
                     resolve({ data: mockTickets[index] });
                 } else {
                     reject({ message: 'Ticket no encontrado' });
@@ -128,14 +184,20 @@ export const ticketService = {
         });
     },
 
-    // Eliminar un ticket
+    // Eliminar un ticket (Soft Delete)
     deleteTicket: async (id) => {
         return new Promise((resolve, reject) => {
             setTimeout(() => {
                 const index = mockTickets.findIndex(t => t.id === parseInt(id));
                 if (index !== -1) {
-                    mockTickets.splice(index, 1);
-                    resolve({ message: 'Ticket eliminado exitosamente' });
+                    // Soft delete: marcar como eliminado
+                    mockTickets[index] = {
+                        ...mockTickets[index],
+                        eliminado: true,
+                        fechaEliminacion: new Date().toISOString()
+                    };
+                    saveTicketsToStorage(mockTickets);
+                    resolve({ message: 'Ticket movido a la papelera' });
                 } else {
                     reject({ message: 'Ticket no encontrado' });
                 }
@@ -143,16 +205,37 @@ export const ticketService = {
         });
     },
 
-    // Obtener estadísticas
+    // Restaurar un ticket eliminado
+    restoreTicket: async (id) => {
+        return new Promise((resolve, reject) => {
+            setTimeout(() => {
+                const index = mockTickets.findIndex(t => t.id === parseInt(id));
+                if (index !== -1) {
+                    mockTickets[index] = {
+                        ...mockTickets[index],
+                        eliminado: false,
+                        fechaEliminacion: null
+                    };
+                    saveTicketsToStorage(mockTickets);
+                    resolve({ message: 'Ticket restaurado exitosamente' });
+                } else {
+                    reject({ message: 'Ticket no encontrado' });
+                }
+            }, 300);
+        });
+    },
+
+    // Obtener estadísticas (excluyendo eliminados)
     getStats: async () => {
         return new Promise((resolve) => {
             setTimeout(() => {
+                const activeTickets = mockTickets.filter(t => !t.eliminado);
                 const stats = {
-                    abiertos: mockTickets.filter(t => t.estado === 'Abierto').length,
-                    enProceso: mockTickets.filter(t => t.estado === 'En Proceso').length,
-                    cerrados: mockTickets.filter(t => t.estado === 'Cerrado').length,
-                    total: mockTickets.length,
-                    prioridadAlta: mockTickets.filter(t => t.prioridad === 'Alta').length,
+                    abiertos: activeTickets.filter(t => t.estado === 'Abierto').length,
+                    enProceso: activeTickets.filter(t => t.estado === 'En Proceso').length,
+                    cerrados: activeTickets.filter(t => t.estado === 'Cerrado').length,
+                    total: activeTickets.length,
+                    prioridadAlta: activeTickets.filter(t => t.prioridad === 'Alta').length,
                 };
                 resolve({ data: stats });
             }, 300);

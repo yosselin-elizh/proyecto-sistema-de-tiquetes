@@ -1,6 +1,9 @@
-// Servicio de Usuarios con datos simulados
+// Servicio de Usuarios con datos simulados y persistencia en localStorage
 
-const mockUsers = [
+const STORAGE_KEY = 'helpdesk_users';
+const COUNTER_KEY = 'helpdesk_user_counter';
+
+const defaultUsers = [
     {
         id: 1,
         nombre: 'Administrador',
@@ -58,7 +61,43 @@ const mockUsers = [
     },
 ];
 
-let userIdCounter = 6;
+const loadUsersFromStorage = () => {
+    try {
+        const stored = localStorage.getItem(STORAGE_KEY);
+        return stored ? JSON.parse(stored) : defaultUsers;
+    } catch (error) {
+        console.error('Error cargando usuarios:', error);
+        return defaultUsers;
+    }
+};
+
+const saveUsersToStorage = (users) => {
+    try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(users));
+    } catch (error) {
+        console.error('Error guardando usuarios:', error);
+    }
+};
+
+const getUserCounter = () => {
+    try {
+        const stored = localStorage.getItem(COUNTER_KEY);
+        return stored ? parseInt(stored) : 6;
+    } catch (error) {
+        return 6;
+    }
+};
+
+const saveUserCounter = (counter) => {
+    try {
+        localStorage.setItem(COUNTER_KEY, counter.toString());
+    } catch (error) {
+        console.error('Error guardando contador:', error);
+    }
+};
+
+let mockUsers = loadUsersFromStorage();
+let userIdCounter = getUserCounter();
 
 export const userService = {
     // Obtener todos los usuarios
@@ -96,6 +135,8 @@ export const userService = {
                     fechaCreacion: new Date().toISOString(),
                 };
                 mockUsers.push(newUser);
+                saveUsersToStorage(mockUsers);
+                saveUserCounter(userIdCounter);
                 resolve({ data: newUser });
             }, 500);
         });
@@ -111,6 +152,7 @@ export const userService = {
                         ...mockUsers[index],
                         ...userData,
                     };
+                    saveUsersToStorage(mockUsers);
                     resolve({ data: mockUsers[index] });
                 } else {
                     reject({ message: 'Usuario no encontrado' });
@@ -126,6 +168,7 @@ export const userService = {
                 const index = mockUsers.findIndex(u => u.id === parseInt(id));
                 if (index !== -1) {
                     mockUsers.splice(index, 1);
+                    saveUsersToStorage(mockUsers);
                     resolve({ message: 'Usuario eliminado exitosamente' });
                 } else {
                     reject({ message: 'Usuario no encontrado' });

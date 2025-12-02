@@ -2,8 +2,10 @@ import React, { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import Button from '../ui/Button';
 import Input from '../ui/Input';
+import { useAuth } from '../../context/AuthContext';
 
 const TicketForm = ({ ticket, onSubmit, onCancel }) => {
+    const { user } = useAuth();
     const {
         register,
         handleSubmit,
@@ -108,16 +110,22 @@ const TicketForm = ({ ticket, onSubmit, onCancel }) => {
                     )}
                 </div>
 
-                <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                        Asignado a
-                    </label>
-                    <input
-                        {...register('asignadoA')}
-                        className="w-full rounded-lg border border-gray-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-primary-500"
-                        placeholder="Nombre del responsable"
-                    />
-                </div>
+                {/* Solo el Jefe de Mesa puede asignar tickets */}
+                {user?.rol === 'Jefe de Mesa' && (
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-2">
+                            Asignado a
+                        </label>
+                        <input
+                            {...register('asignadoA')}
+                            className="w-full rounded-lg border border-gray-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-primary-500"
+                            placeholder="Nombre del responsable (ej: Juan Pérez)"
+                        />
+                        <p className="mt-1 text-xs text-gray-500">
+                            Deja vacío si aún no se asigna a nadie
+                        </p>
+                    </div>
+                )}
 
                 {ticket && (
                     <div>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
     LayoutDashboard,
@@ -14,13 +14,174 @@ import {
     User
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { ticketService } from '../services/ticketService';
 
 const Layout = ({ children }) => {
     const [sidebarOpen, setSidebarOpen] = useState(true);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+    const [notificationsOpen, setNotificationsOpen] = useState(false);
+    const [notifications, setNotifications] = useState([]);
     const location = useLocation();
     const navigate = useNavigate();
     const { user, logout } = useAuth();
+
+    // Cargar notificaciones desde tickets reales
+    useEffect(() => {
+        const loadNotifications = async () => {
+            try {
+                const response = await ticketService.getAllTickets();
+                const tickets = response.data;
+
+                // Generar notificaciones basadas en tickets
+                const newNotifications = [];
+
+                // Función auxiliar para calcular tiempo relativo
+                const getTimeText = (createdDate) => {
+                    const now = new Date();
+                    const diffMinutes = Math.floor((now - new Date(createdDate)) / (1000 * 60));
+
+                    if (diffMinutes < 1) return 'Justo ahora';
+                    if (diffMinutes < 60) return `Hace ${diffMinutes} minuto${diffMinutes > 1 ? 's' : ''}`;
+                    if (diffMinutes < 1440) return `Hace ${Math.floor(diffMinutes / 60)} hora${Math.floor(diffMinutes / 60) > 1 ? 's' : ''}`;
+                    return `Hace ${Math.floor(diffMinutes / 1440)} día${Math.floor(diffMinutes / 1440) > 1 ? 's' : ''}`;
+                };
+
+                // Lógica diferente según el rol del usuario
+                if (user?.rol === 'Jefe de Mesa') {
+                    // JEFE DE MESA: Recibe notificaciones de tickets sin asignar o nuevos
+                    const unassignedTickets = tickets.filter(t =>
+                        (!t.asignadoA || t.asignadoA === '') && t.estado !== 'Cerrado'
+                    );
+
+                    unassignedTickets.forEach(ticket => {
+                        newNotifications.push({
+                            id: `ticket-${ticket.id}`,
+                            ticketId: ticket.id,
+                            title: 'Ticket sin asignar',
+                            message: `${ticket.titulo} - #${ticket.id} (${ticket.prioridad})`,
+                            time: getTimeText(ticket.fechaCreacion),
+                            read: false,
+                            type: 'pending',
+                            createdAt: ticket.fechaCreacion,
+                            priority: ticket.prioridad
+                        });
+                    });
+
+                    // También mostrar tickets recién creados (últimas 24 horas)
+                    const recentTickets = tickets.filter(t => {
+                        const createdDate = new Date(t.fechaCreacion);
+                        const now = new Date();
+                        const hoursDiff = (now - createdDate) / (1000 * 60 * 60);
+                        return hoursDiff < 24 && t.estado === 'Abierto';
+                    });
+
+                    recentTickets.forEach(ticket => {
+                        // Evitar duplicados
+                        if (!newNotifications.find(n => n.ticketId === ticket.id)) {
+                            newNotifications.push({
+                                id: `ticket-new-${ticket.id}`,
+                                ticketId: ticket.id,
+                                title: 'Nuevo ticket creado',
+                                message: `${ticket.titulo} - #${ticket.id} por ${ticket.solicitante}`,
+                                time: getTimeText(ticket.fechaCreacion),
+                                read: false,
+                                type: 'new',
+                                createdAt: ticket.fechaCreacion,
+                                priority: ticket.prioridad
+                            });
+                        }
+                    });
+
+                } else if (user?.rol === 'Área') {
+                    // ÁREA: Recibe notificaciones de tickets relacionados con su departamento
+                    const departmentTickets = tickets.filter(t =>
+                        t.asignadoA === user?.nombre && t.estado !== 'Cerrado'
+                    );
+
+                    departmentTickets.forEach(ticket => {
+                        newNotifications.push({
+                            id: `ticket-${ticket.id}`,
+                            ticketId: ticket.id,
+                            title: 'Ticket asignado',
+                            message: `${ticket.titulo} - #${ticket.id}`,
+                            time: getTimeText(ticket.fechaCreacion),
+                            read: false,
+                            type: 'assigned',
+                            createdAt: ticket.fechaCreacion,
+                            priority: ticket.prioridad
+                        });
+                    });
+                }
+
+                // Cargar notificaciones leídas desde localStorage
+                const storedNotifications = localStorage.getItem(`helpdesk_notifications_read_${user?.email}`);
+                const readNotificationIds = storedNotifications ? JSON.parse(storedNotifications) : [];
+
+                // Marcar como leídas las que ya fueron leídas
+                newNotifications.forEach(notif => {
+                    if (readNotificationIds.includes(notif.id)) {
+                        notif.read = true;
+                    }
+                });
+
+                // Ordenar por prioridad y fecha
+                newNotifications.sort((a, b) => {
+                    // Primero por prioridad
+                    const priorityOrder = { 'Alta': 0, 'Media': 1, 'Baja': 2 };
+                    const priorityDiff = (priorityOrder[a.priority] || 3) - (priorityOrder[b.priority] || 3);
+                    if (priorityDiff !== 0) return priorityDiff;
+
+                    // Luego por fecha (más recientes primero)
+                    return new Date(b.createdAt) - new Date(a.createdAt);
+                });
+
+                setNotifications(newNotifications);
+            } catch (error) {
+                console.error('Error cargando notificaciones:', error);
+            }
+        };
+
+        loadNotifications();
+
+        // Actualizar notificaciones cada 30 segundos
+        const interval = setInterval(loadNotifications, 30000);
+
+        return () => clearInterval(interval);
+    }, [user]);
+
+    const unreadCount = notifications.filter(n => !n.read).length;
+
+    const markAsRead = (id) => {
+        setNotifications(notifications.map(n =>
+            n.id === id ? { ...n, read: true } : n
+        ));
+
+        // Guardar en localStorage con el email del usuario
+        const readIds = notifications
+            .filter(n => n.read || n.id === id)
+            .map(n => n.id);
+        localStorage.setItem(`helpdesk_notifications_read_${user?.email}`, JSON.stringify(readIds));
+    };
+
+    const markAllAsRead = () => {
+        setNotifications(notifications.map(n => ({ ...n, read: true })));
+
+        // Guardar en localStorage con el email del usuario
+        const readIds = notifications.map(n => n.id);
+        localStorage.setItem(`helpdesk_notifications_read_${user?.email}`, JSON.stringify(readIds));
+    };
+
+    const handleNotificationClick = (notification) => {
+        // Marcar como leída
+        markAsRead(notification.id);
+
+        // Cerrar el panel de notificaciones
+        setNotificationsOpen(false);
+
+        // Navegar a la página de tickets
+        // El usuario podrá buscar y editar el ticket desde allí
+        navigate('/tickets');
+    };
 
     const menuItems = [
         { path: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
@@ -207,10 +368,96 @@ const Layout = ({ children }) => {
                         </div>
 
                         <div className="flex items-center space-x-4">
-                            <button className="relative p-2 rounded-lg hover:bg-gray-100 transition-colors">
-                                <Bell size={20} className="text-gray-600" />
-                                <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full"></span>
-                            </button>
+                            {/* Notificaciones */}
+                            <div className="relative">
+                                <button
+                                    onClick={() => setNotificationsOpen(!notificationsOpen)}
+                                    className="relative p-2 rounded-lg hover:bg-gray-100 transition-colors"
+                                >
+                                    <Bell size={20} className="text-gray-600" />
+                                    {unreadCount > 0 && (
+                                        <>
+                                            <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full animate-pulse"></span>
+                                            <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center font-bold">
+                                                {unreadCount}
+                                            </span>
+                                        </>
+                                    )}
+                                </button>
+
+                                {/* Dropdown de Notificaciones */}
+                                {notificationsOpen && (
+                                    <>
+                                        {/* Overlay para cerrar al hacer click fuera */}
+                                        <div
+                                            className="fixed inset-0 z-40"
+                                            onClick={() => setNotificationsOpen(false)}
+                                        />
+
+                                        {/* Panel de notificaciones */}
+                                        <div className="absolute right-0 mt-2 w-96 bg-white rounded-lg shadow-2xl border border-gray-200 z-50 animate-fade-in">
+                                            {/* Header */}
+                                            <div className="flex items-center justify-between p-4 border-b border-gray-200">
+                                                <h3 className="font-semibold text-gray-900">Notificaciones</h3>
+                                                {unreadCount > 0 && (
+                                                    <button
+                                                        onClick={markAllAsRead}
+                                                        className="text-xs text-primary-600 hover:text-primary-700 font-medium"
+                                                    >
+                                                        Marcar todas como leídas
+                                                    </button>
+                                                )}
+                                            </div>
+
+                                            {/* Lista de notificaciones */}
+                                            <div className="max-h-96 overflow-y-auto">
+                                                {notifications.length === 0 ? (
+                                                    <div className="p-8 text-center text-gray-500">
+                                                        <Bell size={48} className="mx-auto mb-2 text-gray-300" />
+                                                        <p>No tienes notificaciones</p>
+                                                    </div>
+                                                ) : (
+                                                    notifications.map((notification) => (
+                                                        <div
+                                                            key={notification.id}
+                                                            onClick={() => handleNotificationClick(notification)}
+                                                            className={`p-4 border-b border-gray-100 hover:bg-gray-50 cursor-pointer transition-colors ${!notification.read ? 'bg-primary-50' : ''
+                                                                }`}
+                                                        >
+                                                            <div className="flex items-start space-x-3">
+                                                                <div className={`flex-shrink-0 w-2 h-2 rounded-full mt-2 ${!notification.read ? 'bg-primary-600' : 'bg-gray-300'
+                                                                    }`} />
+                                                                <div className="flex-1 min-w-0">
+                                                                    <p className={`text-sm font-medium text-gray-900 ${!notification.read ? 'font-semibold' : ''
+                                                                        }`}>
+                                                                        {notification.title}
+                                                                    </p>
+                                                                    <p className="text-sm text-gray-600 mt-1">
+                                                                        {notification.message}
+                                                                    </p>
+                                                                    <p className="text-xs text-gray-400 mt-1">
+                                                                        {notification.time}
+                                                                    </p>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    ))
+                                                )}
+                                            </div>
+
+                                            {/* Footer */}
+                                            {notifications.length > 0 && (
+                                                <div className="p-3 border-t border-gray-200 text-center">
+                                                    <button className="text-sm text-primary-600 hover:text-primary-700 font-medium">
+                                                        Ver todas las notificaciones
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </div>
+                                    </>
+                                )}
+                            </div>
+
                             <button className="p-2 rounded-lg hover:bg-gray-100 transition-colors">
                                 <Settings size={20} className="text-gray-600" />
                             </button>

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Search, Filter, Eye, Edit, Trash2, MoreVertical } from 'lucide-react';
+import { Plus, Search, Filter, Eye, Edit, Trash2, MoreVertical, RotateCcw, Archive } from 'lucide-react';
 import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
 import Card from '../components/ui/Card';
@@ -7,8 +7,11 @@ import Modal from '../components/ui/Modal';
 import { ticketService } from '../services/ticketService';
 import TicketForm from '../components/tickets/TicketForm';
 import TicketDetail from '../components/tickets/TicketDetail';
+import Toast from '../components/ui/Toast';
+import { useAuth } from '../context/AuthContext';
 
 const Tickets = () => {
+    const { user } = useAuth();
     const [tickets, setTickets] = useState([]);
     const [filteredTickets, setFilteredTickets] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -18,10 +21,16 @@ const Tickets = () => {
     const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
     const [selectedTicket, setSelectedTicket] = useState(null);
+    const [toast, setToast] = useState(null); // { message, type }
+    const [showDeleted, setShowDeleted] = useState(false);
 
     useEffect(() => {
         loadTickets();
     }, []);
+
+    useEffect(() => {
+        loadTickets();
+    }, [showDeleted]); // Recargar cuando cambia el modo papelera
 
     useEffect(() => {
         filterTickets();
@@ -29,7 +38,7 @@ const Tickets = () => {
 
     const loadTickets = async () => {
         try {
-            const response = await ticketService.getAllTickets();
+            const response = await ticketService.getAllTickets(showDeleted);
             setTickets(response.data);
         } catch (error) {
             console.error('Error cargando tickets:', error);
@@ -62,8 +71,10 @@ const Tickets = () => {
             await ticketService.createTicket(ticketData);
             await loadTickets();
             setIsCreateModalOpen(false);
+            setToast({ message: 'Ticket creado correctamente', type: 'success' });
         } catch (error) {
             console.error('Error creando ticket:', error);
+            setToast({ message: 'Error al crear el ticket', type: 'error' });
         }
     };
 
@@ -73,19 +84,34 @@ const Tickets = () => {
             await loadTickets();
             setIsEditModalOpen(false);
             setSelectedTicket(null);
+            setToast({ message: 'Ticket actualizado correctamente', type: 'success' });
         } catch (error) {
             console.error('Error actualizando ticket:', error);
+            setToast({ message: 'Error al actualizar el ticket', type: 'error' });
         }
     };
 
     const handleDeleteTicket = async (id) => {
-        if (window.confirm('¿Estás seguro de eliminar este ticket?')) {
+        if (window.confirm('¿Estás seguro de mover este ticket a la papelera?')) {
             try {
                 await ticketService.deleteTicket(id);
                 await loadTickets();
+                setToast({ message: 'Ticket movido a la papelera', type: 'success' });
             } catch (error) {
                 console.error('Error eliminando ticket:', error);
+                setToast({ message: 'Error al eliminar el ticket', type: 'error' });
             }
+        }
+    };
+
+    const handleRestoreTicket = async (id) => {
+        try {
+            await ticketService.restoreTicket(id);
+            await loadTickets();
+            setToast({ message: 'Ticket restaurado correctamente', type: 'success' });
+        } catch (error) {
+            console.error('Error restaurando ticket:', error);
+            setToast({ message: 'Error al restaurar el ticket', type: 'error' });
         }
     };
 
@@ -133,14 +159,26 @@ const Tickets = () => {
                     <h1 className="text-3xl font-bold text-gray-900">Tickets</h1>
                     <p className="text-gray-500 mt-1">Gestiona todos los tickets del sistema</p>
                 </div>
-                <Button
-                    variant="primary"
-                    onClick={() => setIsCreateModalOpen(true)}
-                    className="flex items-center space-x-2"
-                >
-                    <Plus size={20} />
-                    <span>Nuevo Ticket</span>
-                </Button>
+                <div className="flex space-x-3">
+                    <Button
+                        variant="outline"
+                        onClick={() => setShowDeleted(!showDeleted)}
+                        className={`flex items-center space-x-2 ${showDeleted ? 'bg-red-50 border-red-200 text-red-700' : ''}`}
+                    >
+                        {showDeleted ? <RotateCcw size={20} /> : <Trash2 size={20} />}
+                        <span>{showDeleted ? 'Ver Activos' : 'Papelera'}</span>
+                    </Button>
+                    {!showDeleted && (
+                        <Button
+                            variant="primary"
+                            onClick={() => setIsCreateModalOpen(true)}
+                            className="flex items-center space-x-2"
+                        >
+                            <Plus size={20} />
+                            <span>Nuevo Ticket</span>
+                        </Button>
+                    )}
+                </div>
             </div>
 
             {/* Filters */}
@@ -179,7 +217,9 @@ const Tickets = () => {
                                 <th className="text-left py-3 px-4 font-semibold text-gray-700">Solicitante</th>
                                 <th className="text-left py-3 px-4 font-semibold text-gray-700">Estado</th>
                                 <th className="text-left py-3 px-4 font-semibold text-gray-700">Prioridad</th>
-                                <th className="text-left py-3 px-4 font-semibold text-gray-700">Asignado a</th>
+                                {user?.rol !== 'Ejecutivo' && (
+                                    <th className="text-left py-3 px-4 font-semibold text-gray-700">Asignado a</th>
+                                )}
                                 <th className="text-left py-3 px-4 font-semibold text-gray-700">Acciones</th>
                             </tr>
                         </thead>
@@ -215,9 +255,11 @@ const Tickets = () => {
                                             {ticket.prioridad}
                                         </span>
                                     </td>
-                                    <td className="py-3 px-4 text-gray-700">
-                                        {ticket.asignadoA || 'Sin asignar'}
-                                    </td>
+                                    {user?.rol !== 'Ejecutivo' && (
+                                        <td className="py-3 px-4 text-gray-700">
+                                            {ticket.asignadoA || 'Sin asignar'}
+                                        </td>
+                                    )}
                                     <td className="py-3 px-4">
                                         <div className="flex items-center space-x-2">
                                             <button
@@ -227,20 +269,33 @@ const Tickets = () => {
                                             >
                                                 <Eye size={18} />
                                             </button>
-                                            <button
-                                                onClick={() => handleEditTicket(ticket)}
-                                                className="p-2 text-green-600 hover:bg-green-50 rounded-lg transition-colors"
-                                                title="Editar"
-                                            >
-                                                <Edit size={18} />
-                                            </button>
-                                            <button
-                                                onClick={() => handleDeleteTicket(ticket.id)}
-                                                className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                                                title="Eliminar"
-                                            >
-                                                <Trash2 size={18} />
-                                            </button>
+
+                                            {!showDeleted ? (
+                                                <>
+                                                    <button
+                                                        onClick={() => handleEditTicket(ticket)}
+                                                        className="p-2 text-green-600 hover:bg-green-50 rounded-lg transition-colors"
+                                                        title="Editar"
+                                                    >
+                                                        <Edit size={18} />
+                                                    </button>
+                                                    <button
+                                                        onClick={() => handleDeleteTicket(ticket.id)}
+                                                        className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                                                        title="Mover a papelera"
+                                                    >
+                                                        <Trash2 size={18} />
+                                                    </button>
+                                                </>
+                                            ) : (
+                                                <button
+                                                    onClick={() => handleRestoreTicket(ticket.id)}
+                                                    className="p-2 text-green-600 hover:bg-green-50 rounded-lg transition-colors"
+                                                    title="Restaurar ticket"
+                                                >
+                                                    <RotateCcw size={18} />
+                                                </button>
+                                            )}
                                         </div>
                                     </td>
                                 </tr>
@@ -289,6 +344,14 @@ const Tickets = () => {
             >
                 <TicketDetail ticket={selectedTicket} />
             </Modal>
+            {/* Toast Notification */}
+            {toast && (
+                <Toast
+                    message={toast.message}
+                    type={toast.type}
+                    onClose={() => setToast(null)}
+                />
+            )}
         </div>
     );
 };
