@@ -1,7 +1,9 @@
 import React from 'react';
 import { Calendar, User, Tag, AlertCircle, CheckCircle, Clock } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 
 const TicketDetail = ({ ticket }) => {
+    const { user } = useAuth();
     if (!ticket) return null;
 
     const getStatusIcon = (status) => {
@@ -95,15 +97,17 @@ const TicketDetail = ({ ticket }) => {
                     </div>
                 </div>
 
-                <div className="flex items-center space-x-3 p-4 bg-gray-50 rounded-lg">
-                    <div className="p-2 rounded-lg bg-green-50 text-green-600">
-                        <User size={20} />
+                {user?.rol !== 'Ejecutivo' && (
+                    <div className="flex items-center space-x-3 p-4 bg-gray-50 rounded-lg">
+                        <div className="p-2 rounded-lg bg-green-50 text-green-600">
+                            <User size={20} />
+                        </div>
+                        <div>
+                            <p className="text-sm text-gray-500">Asignado a</p>
+                            <p className="font-semibold text-gray-900">{ticket.asignadoA || 'Sin asignar'}</p>
+                        </div>
                     </div>
-                    <div>
-                        <p className="text-sm text-gray-500">Asignado a</p>
-                        <p className="font-semibold text-gray-900">{ticket.asignadoA || 'Sin asignar'}</p>
-                    </div>
-                </div>
+                )}
 
                 <div className="flex items-center space-x-3 p-4 bg-gray-50 rounded-lg">
                     <div className="p-2 rounded-lg bg-indigo-50 text-indigo-600">

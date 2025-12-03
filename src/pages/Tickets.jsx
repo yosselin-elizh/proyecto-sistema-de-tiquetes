@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Search, Filter, Eye, Edit, Trash2, MoreVertical, RotateCcw, Archive } from 'lucide-react';
+import { Plus, Search, Filter, Eye, Edit, Trash2, MoreVertical, RotateCcw, Archive, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
 import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
 import Card from '../components/ui/Card';
@@ -23,6 +23,8 @@ const Tickets = () => {
     const [selectedTicket, setSelectedTicket] = useState(null);
     const [toast, setToast] = useState(null); // { message, type }
     const [showDeleted, setShowDeleted] = useState(false);
+    const [sortColumn, setSortColumn] = useState('id'); // Columna por defecto
+    const [sortDirection, setSortDirection] = useState('asc'); // 'asc' o 'desc'
 
     useEffect(() => {
         loadTickets();
@@ -34,7 +36,7 @@ const Tickets = () => {
 
     useEffect(() => {
         filterTickets();
-    }, [tickets, searchTerm, filterStatus]);
+    }, [tickets, searchTerm, filterStatus, sortColumn, sortDirection]);
 
     const loadTickets = async () => {
         try {
@@ -63,7 +65,55 @@ const Tickets = () => {
             filtered = filtered.filter((ticket) => ticket.estado === filterStatus);
         }
 
-        setFilteredTickets(filtered);
+        // Ordenamiento
+        const sorted = [...filtered].sort((a, b) => {
+            let aValue, bValue;
+
+            switch (sortColumn) {
+                case 'id':
+                    aValue = a.id;
+                    bValue = b.id;
+                    break;
+                case 'titulo':
+                    aValue = a.titulo.toLowerCase();
+                    bValue = b.titulo.toLowerCase();
+                    break;
+                case 'solicitante':
+                    aValue = a.solicitante.toLowerCase();
+                    bValue = b.solicitante.toLowerCase();
+                    break;
+                case 'estado':
+                    aValue = a.estado.toLowerCase();
+                    bValue = b.estado.toLowerCase();
+                    break;
+                case 'prioridad':
+                    // Ordenar prioridad: Alta > Media > Baja
+                    const prioridadOrder = { 'Alta': 3, 'Media': 2, 'Baja': 1 };
+                    aValue = prioridadOrder[a.prioridad] || 0;
+                    bValue = prioridadOrder[b.prioridad] || 0;
+                    break;
+                default:
+                    aValue = a.id;
+                    bValue = b.id;
+            }
+
+            if (aValue < bValue) return sortDirection === 'asc' ? -1 : 1;
+            if (aValue > bValue) return sortDirection === 'asc' ? 1 : -1;
+            return 0;
+        });
+
+        setFilteredTickets(sorted);
+    };
+
+    const handleSort = (column) => {
+        if (sortColumn === column) {
+            // Si ya está ordenando por esta columna, cambiar dirección
+            setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
+        } else {
+            // Si es una columna nueva, ordenar ascendente
+            setSortColumn(column);
+            setSortDirection('asc');
+        }
     };
 
     const handleCreateTicket = async (ticketData) => {
@@ -143,6 +193,15 @@ const Tickets = () => {
         return colors[priority] || 'bg-gray-100 text-gray-700';
     };
 
+    const renderSortIcon = (column) => {
+        if (sortColumn !== column) {
+            return <ArrowUpDown size={16} className="text-gray-400" />;
+        }
+        return sortDirection === 'asc'
+            ? <ArrowUp size={16} className="text-primary-600" />
+            : <ArrowDown size={16} className="text-primary-600" />;
+    };
+
     if (loading) {
         return (
             <div className="flex items-center justify-center h-64">
@@ -212,11 +271,51 @@ const Tickets = () => {
                     <table className="w-full">
                         <thead>
                             <tr className="border-b border-gray-200">
-                                <th className="text-left py-3 px-4 font-semibold text-gray-700">ID</th>
-                                <th className="text-left py-3 px-4 font-semibold text-gray-700">Título</th>
-                                <th className="text-left py-3 px-4 font-semibold text-gray-700">Solicitante</th>
-                                <th className="text-left py-3 px-4 font-semibold text-gray-700">Estado</th>
-                                <th className="text-left py-3 px-4 font-semibold text-gray-700">Prioridad</th>
+                                <th
+                                    className="text-left py-3 px-4 font-semibold text-gray-700 cursor-pointer hover:bg-gray-50 transition-colors"
+                                    onClick={() => handleSort('id')}
+                                >
+                                    <div className="flex items-center space-x-2">
+                                        <span>ID</span>
+                                        {renderSortIcon('id')}
+                                    </div>
+                                </th>
+                                <th
+                                    className="text-left py-3 px-4 font-semibold text-gray-700 cursor-pointer hover:bg-gray-50 transition-colors"
+                                    onClick={() => handleSort('titulo')}
+                                >
+                                    <div className="flex items-center space-x-2">
+                                        <span>Título</span>
+                                        {renderSortIcon('titulo')}
+                                    </div>
+                                </th>
+                                <th
+                                    className="text-left py-3 px-4 font-semibold text-gray-700 cursor-pointer hover:bg-gray-50 transition-colors"
+                                    onClick={() => handleSort('solicitante')}
+                                >
+                                    <div className="flex items-center space-x-2">
+                                        <span>Solicitante</span>
+                                        {renderSortIcon('solicitante')}
+                                    </div>
+                                </th>
+                                <th
+                                    className="text-left py-3 px-4 font-semibold text-gray-700 cursor-pointer hover:bg-gray-50 transition-colors"
+                                    onClick={() => handleSort('estado')}
+                                >
+                                    <div className="flex items-center space-x-2">
+                                        <span>Estado</span>
+                                        {renderSortIcon('estado')}
+                                    </div>
+                                </th>
+                                <th
+                                    className="text-left py-3 px-4 font-semibold text-gray-700 cursor-pointer hover:bg-gray-50 transition-colors"
+                                    onClick={() => handleSort('prioridad')}
+                                >
+                                    <div className="flex items-center space-x-2">
+                                        <span>Prioridad</span>
+                                        {renderSortIcon('prioridad')}
+                                    </div>
+                                </th>
                                 {user?.rol !== 'Ejecutivo' && (
                                     <th className="text-left py-3 px-4 font-semibold text-gray-700">Asignado a</th>
                                 )}
