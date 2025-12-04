@@ -1,64 +1,62 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Building2, Users, TrendingUp } from 'lucide-react';
 import Card from '../components/ui/Card';
+import { areaService } from '../services/areaService';
+
+import { ticketService } from '../services/ticketService';
 
 const Areas = () => {
-    const areas = [
-        {
-            id: 1,
-            nombre: 'Tecnología de la Información',
-            responsable: 'Juan Pérez',
-            empleados: 12,
-            ticketsAbiertos: 8,
-            ticketsCerrados: 45,
-            color: 'from-blue-500 to-blue-600',
-        },
-        {
-            id: 2,
-            nombre: 'Recursos Humanos',
-            responsable: 'María González',
-            empleados: 8,
-            ticketsAbiertos: 3,
-            ticketsCerrados: 28,
-            color: 'from-green-500 to-green-600',
-        },
-        {
-            id: 3,
-            nombre: 'Finanzas',
-            responsable: 'Carlos Ramírez',
-            empleados: 10,
-            ticketsAbiertos: 5,
-            ticketsCerrados: 32,
-            color: 'from-purple-500 to-purple-600',
-        },
-        {
-            id: 4,
-            nombre: 'Marketing',
-            responsable: 'Ana Martínez',
-            empleados: 15,
-            ticketsAbiertos: 6,
-            ticketsCerrados: 41,
-            color: 'from-pink-500 to-pink-600',
-        },
-        {
-            id: 5,
-            nombre: 'Operaciones',
-            responsable: 'Luis Torres',
-            empleados: 20,
-            ticketsAbiertos: 10,
-            ticketsCerrados: 67,
-            color: 'from-orange-500 to-orange-600',
-        },
-        {
-            id: 6,
-            nombre: 'Ventas',
-            responsable: 'Patricia Gómez',
-            empleados: 18,
-            ticketsAbiertos: 7,
-            ticketsCerrados: 53,
-            color: 'from-indigo-500 to-indigo-600',
-        },
-    ];
+    const [areas, setAreas] = useState([]);
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        const loadData = async () => {
+            try {
+                // Cargar áreas y tickets en paralelo
+                const [areasResponse, ticketsResponse] = await Promise.all([
+                    areaService.getAllAreas(),
+                    ticketService.getAllTickets()
+                ]);
+
+                const areasData = areasResponse.data;
+                const tickets = ticketsResponse.data;
+
+                // Calcular estadísticas reales
+                const areasWithStats = areasData.map(area => {
+                    // Filtrar tickets que pertenecen a esta área
+                    // Ya sea por nombre de área explícito o por responsable
+                    const areaTickets = tickets.filter(t =>
+                        t.areaAsignada === area.nombre ||
+                        (!t.areaAsignada && t.asignadoA === area.responsable)
+                    );
+
+                    const abiertos = areaTickets.filter(t => t.estado !== 'Cerrado').length;
+                    const cerrados = areaTickets.filter(t => t.estado === 'Cerrado').length;
+
+                    return {
+                        ...area,
+                        ticketsAbiertos: abiertos,
+                        ticketsCerrados: cerrados
+                    };
+                });
+
+                setAreas(areasWithStats);
+            } catch (error) {
+                console.error('Error cargando datos:', error);
+            } finally {
+                setLoading(false);
+            }
+        };
+        loadData();
+    }, []);
+
+    if (loading) {
+        return (
+            <div className="flex items-center justify-center h-64">
+                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600"></div>
+            </div>
+        );
+    }
 
     return (
         <div className="space-y-6">

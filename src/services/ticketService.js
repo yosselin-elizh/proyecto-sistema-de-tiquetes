@@ -1,6 +1,8 @@
 // Servicio de Tickets con datos simulados y persistencia en localStorage
 // En producción, esto haría llamadas reales a la API
 
+import { areaService } from './areaService';
+
 const STORAGE_KEY = 'helpdesk_tickets';
 const COUNTER_KEY = 'helpdesk_ticket_counter';
 
@@ -118,12 +120,18 @@ export const ticketService = {
     getAllTickets: async (onlyDeleted = false) => {
         return new Promise((resolve) => {
             setTimeout(() => {
+                // Recargar desde localStorage para asegurar datos frescos
+                mockTickets = loadTicketsFromStorage();
+
                 let tickets = onlyDeleted
                     ? mockTickets.filter(t => t.eliminado) // Solo eliminados
                     : mockTickets.filter(t => !t.eliminado); // Solo activos
 
                 // Ordenar por fecha de creación descendente (más recientes primero)
                 tickets.sort((a, b) => new Date(b.fechaCreacion) - new Date(a.fechaCreacion));
+
+                // Log para depuración
+                // console.log(`getAllTickets: ${tickets.length} tickets encontrados (onlyDeleted=${onlyDeleted})`);
 
                 resolve({ data: tickets });
             }, 500);
@@ -134,6 +142,9 @@ export const ticketService = {
     getTicketById: async (id) => {
         return new Promise((resolve, reject) => {
             setTimeout(() => {
+                // Recargar desde localStorage para asegurar datos frescos
+                mockTickets = loadTicketsFromStorage();
+
                 const ticket = mockTickets.find(t => t.id === parseInt(id));
                 if (ticket) {
                     resolve({ data: ticket });
@@ -146,11 +157,38 @@ export const ticketService = {
 
     // Crear un nuevo ticket
     createTicket: async (ticketData) => {
-        return new Promise((resolve) => {
-            setTimeout(() => {
+        return new Promise(async (resolve) => {
+            setTimeout(async () => {
+                // Recargar para asegurar que tenemos la última versión y no sobrescribir
+                mockTickets = loadTicketsFromStorage();
+                ticketIdCounter = getTicketCounter(); // También actualizar el contador
+
+                // Si se asignó un área, obtener el responsable y nombre
+                let asignadoA = ticketData.asignadoA || null;
+                let nombreArea = null;
+
+                if (ticketData.areaAsignada && ticketData.areaAsignada !== '') {
+                    // Obtener el responsable directamente
+                    const responsable = areaService.getAreaResponsable(ticketData.areaAsignada);
+                    asignadoA = responsable;
+
+                    // Obtener el nombre del área
+                    try {
+                        const areaData = await areaService.getAllAreas();
+                        const area = areaData.data.find(a => a.id === parseInt(ticketData.areaAsignada));
+                        if (area) {
+                            nombreArea = area.nombre;
+                        }
+                    } catch (error) {
+                        console.error('Error obteniendo área:', error);
+                    }
+                }
+
                 const newTicket = {
                     id: ticketIdCounter++,
                     ...ticketData,
+                    asignadoA: asignadoA,
+                    areaAsignada: nombreArea, // Guardar el nombre del área
                     estado: 'Abierto',
                     eliminado: false, // Nuevo campo para soft delete
                     fechaCreacion: new Date().toISOString(),
@@ -166,18 +204,65 @@ export const ticketService = {
 
     // Actualizar un ticket
     updateTicket: async (id, ticketData) => {
-        return new Promise((resolve, reject) => {
-            setTimeout(() => {
+        console.log(`updateTicket llamado para ID ${id}`, ticketData);
+        return new Promise(async (resolve, reject) => {
+            setTimeout(async () => {
+                // Recargar para asegurar que tenemos la última versión
+                mockTickets = loadTicketsFromStorage();
+
                 const index = mockTickets.findIndex(t => t.id === parseInt(id));
                 if (index !== -1) {
+                    const currentTicket = mockTickets[index];
+                    console.log('Ticket actual antes de update:', currentTicket);
+
+                    let updatedData = { ...ticketData };
+
+                    // Si se cambió el área, actualizar el responsable y nombre
+                    if (ticketData.areaAsignada && ticketData.areaAsignada !== '') {
+                        // Si es un ID (número), convertir a nombre
+                        if (!isNaN(ticketData.areaAsignada)) {
+                            const responsable = areaService.getAreaResponsable(ticketData.areaAsignada);
+                            updatedData.asignadoA = responsable;
+
+                            // Obtener el nombre del área
+                            try {
+                                const areaData = await areaService.getAllAreas();
+                                const area = areaData.data.find(a => a.id === parseInt(ticketData.areaAsignada));
+                                if (area) {
+                                    updatedData.areaAsignada = area.nombre;
+                                }
+                            } catch (error) {
+                                console.error('Error obteniendo área:', error);
+                            }
+                        }
+                        // Si ya es un nombre, mantenerlo
+                    }
+
+                    // Si el ticket se cerró, registrar quién lo resolvió y cuándo
+                    if (ticketData.estado === 'Cerrado' && currentTicket.estado !== 'Cerrado') {
+                        console.log('Detectado cierre de ticket');
+                        updatedData.resuelto = true;
+                        // Si no viene asignadoA en el update (porque el rol Área no ve ese campo), usar el actual
+                        updatedData.resueltoPor = currentTicket.asignadoA;
+                        updatedData.fechaCierre = new Date().toISOString();
+                        console.log('Datos de cierre agregados:', {
+                            resuelto: true,
+                            resueltoPor: updatedData.resueltoPor,
+                            fechaCierre: updatedData.fechaCierre
+                        });
+                    }
+
                     mockTickets[index] = {
-                        ...mockTickets[index],
-                        ...ticketData,
+                        ...currentTicket,
+                        ...updatedData,
                         fechaActualizacion: new Date().toISOString(),
                     };
+
+                    console.log('Ticket actualizado final:', mockTickets[index]);
                     saveTicketsToStorage(mockTickets);
                     resolve({ data: mockTickets[index] });
                 } else {
+                    console.error(`Ticket ID ${id} no encontrado`);
                     reject({ message: 'Ticket no encontrado' });
                 }
             }, 500);
@@ -188,6 +273,9 @@ export const ticketService = {
     deleteTicket: async (id) => {
         return new Promise((resolve, reject) => {
             setTimeout(() => {
+                // Recargar para asegurar que tenemos la última versión
+                mockTickets = loadTicketsFromStorage();
+
                 const index = mockTickets.findIndex(t => t.id === parseInt(id));
                 if (index !== -1) {
                     // Soft delete: marcar como eliminado

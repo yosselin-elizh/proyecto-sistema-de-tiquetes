@@ -1,27 +1,63 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import Button from '../ui/Button';
 import Input from '../ui/Input';
 import { useAuth } from '../../context/AuthContext';
+import { areaService } from '../../services/areaService';
 
 const TicketForm = ({ ticket, onSubmit, onCancel }) => {
     const { user } = useAuth();
     const {
         register,
         handleSubmit,
+        setValue,
+        reset,
         formState: { errors },
     } = useForm({
-        defaultValues: ticket || {
+        defaultValues: {
             titulo: '',
             descripcion: '',
             prioridad: 'Media',
             categoria: 'Sistema',
             solicitante: '',
-            asignadoA: '',
+            areaAsignada: '',
         },
     });
 
     const [loading, setLoading] = useState(false);
+    const [areas, setAreas] = useState([]);
+
+    // Cargar áreas al montar el componente
+    useEffect(() => {
+        const loadAreas = async () => {
+            try {
+                const response = await areaService.getAllAreas();
+                setAreas(response.data);
+            } catch (error) {
+                console.error('Error cargando áreas:', error);
+            }
+        };
+        loadAreas();
+    }, []);
+
+    // Actualizar formulario cuando cambia el ticket
+    useEffect(() => {
+        if (ticket) {
+            // Crear una copia del ticket para resetear el formulario
+            const formData = { ...ticket };
+
+            // Si hay área asignada (nombre), convertir a ID para el select
+            if (ticket.areaAsignada && areas.length > 0) {
+                const areaEncontrada = areas.find(area => area.nombre === ticket.areaAsignada);
+                if (areaEncontrada) {
+                    formData.areaAsignada = areaEncontrada.id.toString();
+                }
+            }
+
+            // Resetear todo el formulario con los nuevos valores
+            reset(formData);
+        }
+    }, [ticket, areas, reset]);
 
     const onFormSubmit = async (data) => {
         setLoading(true);
@@ -114,15 +150,21 @@ const TicketForm = ({ ticket, onSubmit, onCancel }) => {
                 {user?.rol === 'Jefe de Mesa' && (
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-2">
-                            Asignado a
+                            Asignar a Área
                         </label>
-                        <input
-                            {...register('asignadoA')}
+                        <select
+                            {...register('areaAsignada')}
                             className="w-full rounded-lg border border-gray-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-primary-500"
-                            placeholder="Nombre del responsable (ej: Juan Pérez)"
-                        />
+                        >
+                            <option value="">Sin asignar</option>
+                            {areas.map((area) => (
+                                <option key={area.id} value={area.id}>
+                                    {area.nombre} - {area.responsable}
+                                </option>
+                            ))}
+                        </select>
                         <p className="mt-1 text-xs text-gray-500">
-                            Deja vacío si aún no se asigna a nadie
+                            El ticket será asignado automáticamente al responsable del área seleccionada
                         </p>
                     </div>
                 )}

@@ -98,15 +98,29 @@ const TicketDetail = ({ ticket }) => {
                 </div>
 
                 {user?.rol !== 'Ejecutivo' && (
-                    <div className="flex items-center space-x-3 p-4 bg-gray-50 rounded-lg">
-                        <div className="p-2 rounded-lg bg-green-50 text-green-600">
-                            <User size={20} />
+                    <>
+                        <div className="flex items-center space-x-3 p-4 bg-gray-50 rounded-lg">
+                            <div className="p-2 rounded-lg bg-green-50 text-green-600">
+                                <User size={20} />
+                            </div>
+                            <div>
+                                <p className="text-sm text-gray-500">Asignado a</p>
+                                <p className="font-semibold text-gray-900">{ticket.asignadoA || 'Sin asignar'}</p>
+                            </div>
                         </div>
-                        <div>
-                            <p className="text-sm text-gray-500">Asignado a</p>
-                            <p className="font-semibold text-gray-900">{ticket.asignadoA || 'Sin asignar'}</p>
-                        </div>
-                    </div>
+
+                        {ticket.areaAsignada && (
+                            <div className="flex items-center space-x-3 p-4 bg-gray-50 rounded-lg">
+                                <div className="p-2 rounded-lg bg-purple-50 text-purple-600">
+                                    <Tag size={20} />
+                                </div>
+                                <div>
+                                    <p className="text-sm text-gray-500">Área Asignada</p>
+                                    <p className="font-semibold text-gray-900">{ticket.areaAsignada}</p>
+                                </div>
+                            </div>
+                        )}
+                    </>
                 )}
 
                 <div className="flex items-center space-x-3 p-4 bg-gray-50 rounded-lg">
@@ -131,13 +145,20 @@ const TicketDetail = ({ ticket }) => {
             </div>
 
             {/* Solution (if closed) */}
-            {ticket.estado === 'Cerrado' && ticket.solucion && (
+            {ticket.estado === 'Cerrado' && (
                 <div className="bg-green-50 border border-green-200 rounded-lg p-4">
                     <h4 className="font-semibold text-green-900 mb-2 flex items-center">
                         <CheckCircle size={20} className="mr-2" />
-                        Solución
+                        {ticket.solucion ? 'Solución' : 'Ticket Cerrado'}
                     </h4>
-                    <p className="text-green-800">{ticket.solucion}</p>
+                    {ticket.solucion && (
+                        <p className="text-green-800 mb-2">{ticket.solucion}</p>
+                    )}
+                    {ticket.resueltoPor && (
+                        <p className="text-sm text-green-700 font-medium">
+                            ✅ Resuelto por: {ticket.resueltoPor}
+                        </p>
+                    )}
                     {ticket.fechaCierre && (
                         <p className="text-sm text-green-600 mt-2">
                             Cerrado el {formatDate(ticket.fechaCierre)}

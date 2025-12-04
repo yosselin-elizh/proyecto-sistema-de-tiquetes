@@ -28,6 +28,13 @@ const Tickets = () => {
 
     useEffect(() => {
         loadTickets();
+
+        // Polling para actualizar tickets automáticamente cada 10 segundos
+        const interval = setInterval(() => {
+            loadTickets();
+        }, 10000);
+
+        return () => clearInterval(interval);
     }, []);
 
     useEffect(() => {
@@ -355,8 +362,24 @@ const Tickets = () => {
                                         </span>
                                     </td>
                                     {user?.rol !== 'Ejecutivo' && (
-                                        <td className="py-3 px-4 text-gray-700">
-                                            {ticket.asignadoA || 'Sin asignar'}
+                                        <td className="py-3 px-4">
+                                            <div className="text-gray-700">
+                                                {['Jefe de Mesa', 'Área'].includes(user?.rol) ? (
+                                                    <>
+                                                        <p className="font-medium">{ticket.areaAsignada || 'Sin asignar'}</p>
+                                                        {ticket.asignadoA && ticket.areaAsignada && (
+                                                            <p className="text-xs text-gray-500">Resp: {ticket.asignadoA}</p>
+                                                        )}
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <p className="font-medium">{ticket.asignadoA || 'Sin asignar'}</p>
+                                                        {ticket.areaAsignada && (
+                                                            <p className="text-xs text-gray-500">({ticket.areaAsignada})</p>
+                                                        )}
+                                                    </>
+                                                )}
+                                            </div>
                                         </td>
                                     )}
                                     <td className="py-3 px-4">

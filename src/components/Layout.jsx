@@ -92,22 +92,53 @@ const Layout = ({ children }) => {
                         }
                     });
 
+                    // Notificaciones de tickets recién cerrados (últimas 24 horas)
+                    const recentlyClosed = tickets.filter(t => {
+                        if (t.estado !== 'Cerrado' || !t.fechaCierre) return false;
+                        const closedDate = new Date(t.fechaCierre);
+                        const now = new Date();
+                        const hoursDiff = (now - closedDate) / (1000 * 60 * 60);
+                        return hoursDiff < 24;
+                    });
+
+                    recentlyClosed.forEach(ticket => {
+                        newNotifications.push({
+                            id: `ticket-resolved-${ticket.id}`,
+                            ticketId: ticket.id,
+                            title: '✅ Ticket Resuelto',
+                            message: `${ticket.titulo} - #${ticket.id} por ${ticket.resueltoPor || ticket.asignadoA || 'Desconocido'}`,
+                            time: getTimeText(ticket.fechaCierre),
+                            read: false,
+                            type: 'resolved',
+                            createdAt: ticket.fechaCierre,
+                            priority: ticket.prioridad
+                        });
+                    });
+
                 } else if (user?.rol === 'Área') {
-                    // ÁREA: Recibe notificaciones de tickets relacionados con su departamento
-                    const departmentTickets = tickets.filter(t =>
-                        t.asignadoA === user?.nombre && t.estado !== 'Cerrado'
-                    );
+                    // ÁREA: Recibe notificaciones de tickets asignados recientemente
+                    const departmentTickets = tickets.filter(t => {
+                        if (t.asignadoA !== user?.nombre || t.estado === 'Cerrado') return false;
+
+                        // Solo notificar tickets creados o actualizados en las últimas 24 horas
+                        const dateToCheck = t.fechaActualizacion || t.fechaCreacion;
+                        const ticketDate = new Date(dateToCheck);
+                        const now = new Date();
+                        const hoursDiff = (now - ticketDate) / (1000 * 60 * 60);
+                        return hoursDiff < 24;
+                    });
 
                     departmentTickets.forEach(ticket => {
+                        console.log('Generando notificación para ticket:', ticket.id, 'Asignado a:', ticket.asignadoA);
                         newNotifications.push({
-                            id: `ticket-${ticket.id}`,
+                            id: `ticket-assigned-${ticket.id}`,
                             ticketId: ticket.id,
-                            title: 'Ticket asignado',
-                            message: `${ticket.titulo} - #${ticket.id}`,
-                            time: getTimeText(ticket.fechaCreacion),
+                            title: '🔔 Nuevo Ticket Asignado',
+                            message: `${ticket.titulo} - Asignado a: ${ticket.areaAsignada || 'Tu Área'}`,
+                            time: getTimeText(ticket.fechaActualizacion || ticket.fechaCreacion),
                             read: false,
                             type: 'assigned',
-                            createdAt: ticket.fechaCreacion,
+                            createdAt: ticket.fechaActualizacion || ticket.fechaCreacion,
                             priority: ticket.prioridad
                         });
                     });
@@ -143,8 +174,8 @@ const Layout = ({ children }) => {
 
         loadNotifications();
 
-        // Actualizar notificaciones cada 30 segundos
-        const interval = setInterval(loadNotifications, 30000);
+        // Actualizar notificaciones cada 5 segundos (más rápido para mejor UX)
+        const interval = setInterval(loadNotifications, 5000);
 
         return () => clearInterval(interval);
     }, [user]);
